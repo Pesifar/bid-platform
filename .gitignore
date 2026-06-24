@@ -16,3 +16,4 @@ data/uploads/
 
 # 测试 / 工具缓存
 .pytest_cache/
+.venv/
