@@ -64,6 +64,15 @@ class Settings(BaseSettings):
     # CORS：逗号分隔的允许来源；默认仅本地开发端口
     cors_origins: str = "http://localhost:5173,http://localhost:8000"
 
+    # 性能/成本埋点（先测量后优化）；生产可经环境变量关闭
+    perf_tracking: bool = True
+    # 美元 / 1K tokens，(输入, 输出)；未知模型成本留空
+    llm_prices: dict[str, tuple[float, float]] = {
+        "gpt-4o": (0.0025, 0.010),
+        "gpt-4o-mini": (0.00015, 0.0006),
+        "text-embedding-3-large": (0.00013, 0.0),
+    }
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
