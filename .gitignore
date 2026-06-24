@@ -1,10 +1,18 @@
-# pnpm 本地 content-addressable store（误生成产物，38M，不应入库）
-.pnpm-store/
-
-# 通用
-.DS_Store
+node_modules/
+frontend/node_modules/
+frontend/dist/
 __pycache__/
 *.pyc
-.pytest_cache/
-node_modules/
 .env
+data/bid_platform.db
+/tmp/
+
+# pnpm 本地 content-addressable store（误生成产物，不应入库）
+.pnpm-store/
+
+# 运行期生成产物（保留示例素材，忽略生成/上传内容）
+data/outputs/
+data/uploads/
+
+# 测试 / 工具缓存
+.pytest_cache/
