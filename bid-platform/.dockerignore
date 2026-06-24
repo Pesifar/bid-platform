@@ -1,0 +1,17 @@
+node_modules
+frontend/node_modules
+frontend/dist
+.git
+.gitignore
+__pycache__
+*.pyc
+*.pyo
+.env
+*.md
+.dockerignore
+docker-compose*.yml
+data/bid_platform.db
+data/outputs
+.pytest_cache
+.venv
+venv

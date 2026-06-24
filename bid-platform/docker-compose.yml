@@ -1,0 +1,79 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bid-platform
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    volumes:
+      # 上传文件现统一存放在 DATA_DIR/uploads（随 ./data 持久化）
+      - ./data:/app/data
+    environment:
+      DATABASE_URL: sqlite:///./data/bid_platform.db
+      SEARCH_BACKEND: local
+      EMBEDDING_BACKEND: local
+      DATA_DIR: ./data
+      USE_LLM_METADATA: "false"
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      AUTH_SECRET: ${AUTH_SECRET:-bid-platform-docker-secret}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:8000}
+    restart: unless-stopped
+
+  postgres:
+    profiles: [infra]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bid
+      POSTGRES_PASSWORD: bid123
+      POSTGRES_DB: bid_platform
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+  redis:
+    profiles: [infra]
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  elasticsearch:
+    profiles: [infra]
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.16.0
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+
+  qdrant:
+    profiles: [infra]
+    image: qdrant/qdrant:v1.12.4
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  minio:
+    profiles: [infra]
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio123456
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+volumes:
+  pg_data:
+  es_data:
+  qdrant_data:
+  minio_data:
