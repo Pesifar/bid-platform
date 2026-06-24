@@ -32,3 +32,21 @@ def db_session():
     finally:
         session.close()
         engine.dispose()
+
+
+@pytest.fixture
+def perf_db(monkeypatch):
+    """把 app.perf 的写库会话指向独立内存库，并返回可查询的 sessionmaker。"""
+    from app.db import Base
+    from app.models import entities  # noqa: F401 注册模型
+
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}
+    )
+    Base.metadata.create_all(bind=engine)
+    Session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    import app.perf as perf
+
+    monkeypatch.setattr(perf, "_session_factory", Session)
+    return Session
