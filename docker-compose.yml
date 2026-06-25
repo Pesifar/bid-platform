@@ -82,6 +82,11 @@ services:
     container_name: bid-paddle-ocr
     ports:
       - "8001:8000"
+    # PP-StructureV3 加载整套模型需较多内存；Docker Desktop 内存过低会被 OOM(137)
+    # 杀掉并反复重启。建议 Docker 可用内存 ≥ 6GB。
+    volumes:
+      # 持久化模型缓存：首次下载后重启/重建不再重新下载（约数百 MB）
+      - paddle_models:/root/.paddlex
     restart: unless-stopped
 
 volumes:
@@ -89,3 +94,4 @@ volumes:
   es_data:
   qdrant_data:
   minio_data:
+  paddle_models:
