@@ -74,6 +74,18 @@ def _migrate_sqlite():
             alters.append(
                 "ALTER TABLE knowledge_chunks ADD COLUMN review_status VARCHAR(16) DEFAULT 'pending'"
             )
+    # model_configs 表（整表新建由 create_all 处理，这里只做列补丁）
+    if "model_configs" in inspector.get_table_names():
+        mc_cols = {c["name"] for c in inspector.get_columns("model_configs")}
+        if "embedding_model" not in mc_cols:
+            alters.append(
+                "ALTER TABLE model_configs ADD COLUMN embedding_model VARCHAR(128)"
+            )
+        if "description" not in mc_cols:
+            alters.append(
+                "ALTER TABLE model_configs ADD COLUMN description TEXT"
+            )
+
     if not alters:
         return
     with engine.begin() as conn:

@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import auth, bids, images, knowledge, materials, scoring
+from app.api import auth, bids, images, knowledge, materials, models, scoring
 from app.api.auth import get_current_user
 from app.config import check_production_security, get_settings
 from app.db import init_db
@@ -61,6 +61,12 @@ app.include_router(
     materials.router,
     prefix="/api/materials",
     tags=["素材管理"],
+    dependencies=[Depends(get_current_user)],
+)
+app.include_router(
+    models.router,
+    prefix="/api/models",
+    tags=["模型管理"],
     dependencies=[Depends(get_current_user)],
 )
 app.include_router(

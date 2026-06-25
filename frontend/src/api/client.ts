@@ -255,4 +255,36 @@ export const api = {
         domain: opts.domain,
       }),
     }),
+
+  // ── 模型管理 ──────────────────────────────────────────────────────────────
+  listModelConfigs: () =>
+    request<import("../types").ModelConfig[]>("/api/models/"),
+
+  createModelConfig: (body: import("../types").ModelConfigForm) =>
+    request<import("../types").ModelConfig>("/api/models/", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  updateModelConfig: (id: string, body: import("../types").ModelConfigForm) =>
+    request<import("../types").ModelConfig>(`/api/models/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+
+  deleteModelConfig: (id: string) =>
+    request<void>(`/api/models/${id}`, { method: "DELETE" }),
+
+  activateModelConfig: (id: string) =>
+    request<import("../types").ModelConfig>(`/api/models/${id}/activate`, {
+      method: "POST",
+    }),
+
+  testModelConfig: (id: string) =>
+    request<import("../types").TestResult>(`/api/models/${id}/test`, {
+      method: "POST",
+    }),
+
+  modelTokenStats: () =>
+    request<import("../types").ModelStatsOut>("/api/models/stats/tokens"),
 };

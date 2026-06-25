@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import httpx
 from openai import OpenAI
 from tenacity import retry, stop_after_attempt, wait_exponential
 
@@ -52,21 +53,88 @@ METADATA_PROMPT = """为以下文档片段生成内容性元数据标签（JSON�
 """
 
 
+def _load_active_config() -> tuple[str, str, str, str]:
+    """从 DB 读取激活的模型配置；无记录时回退到 settings。"""
+    try:
+        from app.db import SessionLocal
+        from app.models.entities import ModelConfig
+
+        db = SessionLocal()
+        try:
+            cfg = db.query(ModelConfig).filter(ModelConfig.is_active == True).first()  # noqa: E712
+            if cfg:
+                return (
+                    cfg.api_base,
+                    cfg.api_key,
+                    cfg.model,
+                    cfg.embedding_model or settings.embedding_model,
+                )
+        finally:
+            db.close()
+    except Exception:
+        pass
+    return (
+        settings.llm_api_base,
+        settings.llm_api_key,
+        settings.llm_model,
+        settings.embedding_model,
+    )
+
+
+def _is_anthropic_model(model: str) -> bool:
+    return model.startswith("claude-")
+
+
 class LLMService:
     def __init__(self):
-        self._available = bool(settings.llm_api_key)
-        self.client = OpenAI(
-            api_key=settings.llm_api_key or "sk-placeholder",
-            base_url=settings.llm_api_base,
+        api_base, api_key, model, embedding_model = _load_active_config()
+        self._api_base = api_base.rstrip("/")
+        self._api_key = api_key
+        self._model = model
+        self._embedding_model = embedding_model
+        self._available = bool(api_key)
+        self._use_anthropic = _is_anthropic_model(model)
+        # OpenAI client 作为兜底（非 claude 模型使用）
+        self._openai = OpenAI(
+            api_key=api_key or "sk-placeholder",
+            base_url=api_base,
         )
 
     def is_available(self) -> bool:
         return self._available
 
+    def _chat_anthropic(self, system: str, user: str, json_mode: bool = False) -> str:
+        """走 Anthropic 原生 /v1/messages 协议。"""
+        messages: list[dict] = [{"role": "user", "content": user}]
+        if json_mode:
+            messages[0]["content"] = user + "\n\n请以 JSON 格式输出，不要包含任何其他内容。"
+        payload: dict[str, Any] = {
+            "model": self._model,
+            "max_tokens": 8192,
+            "system": system,
+            "messages": messages,
+        }
+        url = self._api_base + "/v1/messages"
+        resp = httpx.post(
+            url,
+            json=payload,
+            headers={
+                "x-api-key": self._api_key,
+                "anthropic-version": "2023-06-01",
+                "Content-Type": "application/json",
+            },
+            timeout=120,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        return (data.get("content") or [{}])[0].get("text") or ""
+
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=8))
     def chat(self, system: str, user: str, json_mode: bool = False) -> str:
+        if self._use_anthropic:
+            return self._chat_anthropic(system, user, json_mode)
         kwargs: dict[str, Any] = {
-            "model": settings.llm_model,
+            "model": self._model,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -75,19 +143,19 @@ class LLMService:
         }
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
-        resp = self.client.chat.completions.create(**kwargs)
+        resp = self._openai.chat.completions.create(**kwargs)
         return resp.choices[0].message.content or ""
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        if not self._available:
+        if not self._available or self._use_anthropic:
+            # Anthropic 无原生 embedding API，降级本地
             from app.knowledge.local_embedder import get_local_embedder
-
             embedder = get_local_embedder(settings.embedding_dim)
             return embedder.embed(texts)
-        resp = self.client.embeddings.create(
-            model=settings.embedding_model,
+        resp = self._openai.embeddings.create(
+            model=self._embedding_model,
             input=texts,
         )
         return [item.embedding for item in resp.data]

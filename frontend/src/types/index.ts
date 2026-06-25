@@ -324,3 +324,46 @@ export interface ImageAsset {
   domain: string;
   requires_fresh: boolean;
 }
+
+export interface ModelConfig {
+  id: string;
+  name: string;
+  api_base: string;
+  api_key_masked: string;
+  model: string;
+  embedding_model?: string;
+  is_active: boolean;
+  description?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ModelConfigForm {
+  name: string;
+  api_base: string;
+  api_key: string;
+  model: string;
+  embedding_model: string;
+  description: string;
+}
+
+export interface TokenStats {
+  model: string;
+  total_calls: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  cost_usd: number;
+}
+
+export interface ModelStatsOut {
+  by_model: TokenStats[];
+  total_cost_usd: number;
+  total_tokens: number;
+}
+
+export interface TestResult {
+  ok: boolean;
+  message: string;
+  model_response?: string;
+}

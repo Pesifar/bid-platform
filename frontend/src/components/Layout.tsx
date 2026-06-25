@@ -9,6 +9,7 @@ import {
   IconLogo,
   IconLogout,
   IconPlus,
+  IconSettings,
 } from "./Icons";
 
 interface LayoutProps {
@@ -25,6 +26,10 @@ const LIBRARY_NAV = [
   { to: "/library/credit", label: "资信库", Icon: IconBuilding },
   { to: "/library/products", label: "产品库", Icon: IconBox },
   { to: "/images", label: "图片库", Icon: IconImage },
+];
+
+const ADMIN_NAV = [
+  { to: "/admin/models", label: "模型管理", Icon: IconSettings },
 ];
 
 export function Layout({ children }: LayoutProps) {
@@ -69,6 +74,22 @@ export function Layout({ children }: LayoutProps) {
 
           <div className="nav-section-label">素材库</div>
           {LIBRARY_NAV.map(({ to, label, Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                `nav-item${isActive ? " active" : ""}`
+              }
+            >
+              <span className="nav-icon">
+                <Icon size={18} />
+              </span>
+              {label}
+            </NavLink>
+          ))}
+
+          <div className="nav-section-label">系统管理</div>
+          {ADMIN_NAV.map(({ to, label, Icon }) => (
             <NavLink
               key={to}
               to={to}

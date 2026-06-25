@@ -9,6 +9,7 @@ import {
   ProductsLibraryPage,
 } from "./pages/Library";
 import { LoginPage, ProtectedRoute } from "./pages/Login";
+import { ModelConfigPage } from "./pages/ModelConfig";
 import { TaskWorkspacePage } from "./pages/TaskWorkspace";
 
 export function App() {
@@ -29,6 +30,7 @@ export function App() {
                 <Route path="/library/products" element={<ProductsLibraryPage />} />
                 <Route path="/knowledge" element={<Navigate to="/library/knowledge" replace />} />
                 <Route path="/images" element={<ImagesPage />} />
+                <Route path="/admin/models" element={<ModelConfigPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Layout>
