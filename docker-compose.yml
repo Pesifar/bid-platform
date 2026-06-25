@@ -82,8 +82,10 @@ services:
     container_name: bid-paddle-ocr
     ports:
       - "8001:8000"
-    # PP-StructureV3 加载整套模型需较多内存；Docker Desktop 内存过低会被 OOM(137)
-    # 杀掉并反复重启。建议 Docker 可用内存 ≥ 6GB。
+    # 完整 PP-StructureV3 流水线构造期即加载全部子模型，峰值内存 >8GB；
+    # 内存不足会被 OOM(137)。建议宿主 Docker/Colima 可用内存 ≥ 12GB。
+    # 注意：PaddlePaddle 3.0.0 CPU 推理在 arm64 上存在 SIGSEGV 不稳定问题，
+    # 真实 /ocr/parse 在 arm64(如 macOS+Colima) 可能段错误；建议在 x86_64 主机运行。
     volumes:
       # 持久化模型缓存：首次下载后重启/重建不再重新下载（约数百 MB）
       - paddle_models:/root/.paddlex

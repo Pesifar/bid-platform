@@ -51,6 +51,10 @@ pnpm start:infra
 ```
 
 > `pnpm start:infra` 会一并启动 `paddle-ocr`（PP-StructureV3）表格/扫描件识别服务（:8001）。未启动时主应用自动降级为纯文本解析（`ocr_available=false`）。
+>
+> **适用范围与降级**：数字版 docx/PDF 的表格解析由 python-docx / PyMuPDF 完成，**不依赖** OCR 服务；OCR 服务**仅**用于扫描件/图片型 PDF。`OCRClient` 对服务不可达/超时/错误一律降级（`ocr_available=false`），主流程不中断。
+>
+> **平台注意**：完整 PP-StructureV3 流水线构造期加载全部子模型，峰值内存 >8GB，建议宿主可用内存 **≥12GB**。此外 **PaddlePaddle 3.0.0 的 CPU 推理在 arm64（如 macOS + Colima）上存在 SIGSEGV 段错误**，真实 `/ocr/parse` 请在 **x86_64 主机**运行（可单独部署该服务并把主应用的 `OCR_SERVICE_URL` 指过去）；在 arm64 本机开发可设 `OCR_ENABLED=false` 关闭 OCR，其余功能不受影响。
 
 | 命令 | 说明 |
 |------|------|

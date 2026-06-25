@@ -8,7 +8,16 @@ from fastapi import FastAPI, UploadFile, File
 from paddleocr import PPStructureV3
 
 app = FastAPI(title="paddle-ocr")
-_pipeline = PPStructureV3()
+# 读标场景只需「版面检测 + 表格识别 + 通用 OCR」。关闭用不到的重型子模型
+# （公式 PP-FormulaNet、图表 PP-Chart2Table、印章、文档纠偏 UVDoc、方向分类），
+# 否则整套模型加载峰值内存会超过 8GB 触发 OOM(137)。
+_pipeline = PPStructureV3(
+    use_formula_recognition=False,
+    use_chart_recognition=False,
+    use_seal_recognition=False,
+    use_doc_unwarping=False,
+    use_doc_orientation_classify=False,
+)
 
 
 @app.get("/health")
