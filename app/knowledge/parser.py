@@ -11,6 +11,10 @@ from docx import Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
+from app.config import get_settings
+
+settings = get_settings()
+
 
 @dataclass
 class DocumentSection:
@@ -145,15 +149,57 @@ class DocumentParser:
             file_type="docx",
         )
 
+    def _page_is_scanned(self, page_text: str) -> bool:
+        return len(page_text.strip()) < settings.ocr_scanned_char_threshold
+
+    def _extract_pdf_tables(self, page, page_no: int) -> list[ParsedTable]:
+        tables: list[ParsedTable] = []
+        try:
+            finder = page.find_tables()
+        except Exception:
+            return tables
+        for tbl in getattr(finder, "tables", []) or []:
+            try:
+                rows = [[(c or "").strip() for c in row] for row in tbl.extract()]
+            except Exception:
+                continue
+            if rows:
+                tables.append(ParsedTable(rows=rows, source="pdf", page=page_no))
+        return tables
+
     def _parse_pdf(self, path: Path) -> ParsedDocument:
         text_parts: list[str] = []
+        sections: list[DocumentSection] = []
+        tables: list[ParsedTable] = []
+        scanned_pages: list[int] = []
+
         with fitz.open(str(path)) as pdf:
-            for page in pdf:
-                text_parts.append(page.get_text())
+            for i, page in enumerate(pdf, start=1):
+                page_text = page.get_text()
+                if self._page_is_scanned(page_text):
+                    scanned_pages.append(i)
+                    continue
+                text_parts.append(page_text)
+                for ptable in self._extract_pdf_tables(page, i):
+                    tables.append(ptable)
+                    serialized = serialize_table(ptable)
+                    text_parts.append(serialized)
+                    sections.append(
+                        DocumentSection(heading=f"表格(p{i})", level=1, content=serialized)
+                    )
+
         full_text = "\n".join(text_parts)
-        return ParsedDocument(
+        if not sections:
+            sections = [DocumentSection(heading="全文", level=1, content=full_text)]
+
+        doc = ParsedDocument(
             title=path.stem,
             full_text=full_text,
-            sections=[DocumentSection(heading="全文", level=1, content=full_text)],
+            sections=sections,
+            tables=tables,
             file_type="pdf",
         )
+        # Task 5 会读取此属性决定是否调 OCR
+        doc._scanned_pages = scanned_pages  # type: ignore[attr-defined]
+        doc._source_path = str(path)  # type: ignore[attr-defined]
+        return doc
