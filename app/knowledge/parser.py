@@ -18,11 +18,32 @@ class DocumentSection:
 
 
 @dataclass
+class ParsedTable:
+    rows: list[list[str]]
+    html: str | None = None
+    heading: str | None = None
+    page: int | None = None
+    source: str = "docx"
+
+
+@dataclass
 class ParsedDocument:
     title: str
     full_text: str
     sections: list[DocumentSection] = field(default_factory=list)
+    tables: list[ParsedTable] = field(default_factory=list)
     file_type: str = "unknown"
+    ocr_used: bool = False
+    ocr_available: bool = True
+
+
+def serialize_table(table: ParsedTable) -> str:
+    lines = [
+        " | ".join(cell.strip() for cell in row)
+        for row in table.rows
+        if any(c.strip() for c in row)
+    ]
+    return "\n".join(lines)
 
 
 class DocumentParser:
