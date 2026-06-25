@@ -56,6 +56,12 @@ class Settings(BaseSettings):
     data_dir: str = "./data"
     use_celery: bool = False
 
+    # OCR（表格/扫描件解析；重依赖隔离在独立 paddle-ocr 服务）
+    ocr_enabled: bool = True
+    ocr_service_url: str = "http://localhost:8001"
+    ocr_timeout: int = 120
+    ocr_scanned_char_threshold: int = 20
+
     # 管理员登录
     admin_username: str = "admin"
     admin_password: str = "admin123"
@@ -76,6 +82,12 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def ocr_cache_dir(self) -> str:
+        from pathlib import Path
+
+        return str(Path(self.data_dir) / "ocr_cache")
 
 
 # 默认占位值，生产模式（debug=False）下必须被覆盖
