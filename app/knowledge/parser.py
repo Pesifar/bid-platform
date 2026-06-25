@@ -8,6 +8,8 @@ from pathlib import Path
 
 import fitz  # PyMuPDF
 from docx import Document
+from docx.table import Table
+from docx.text.paragraph import Paragraph
 
 
 @dataclass
@@ -64,47 +66,82 @@ class DocumentParser:
         finally:
             tmp.unlink(missing_ok=True)
 
+    def _iter_docx_blocks(self, doc):
+        parent = doc.element.body
+        for child in parent.iterchildren():
+            if child.tag.endswith("}p"):
+                yield "para", Paragraph(child, doc)
+            elif child.tag.endswith("}tbl"):
+                yield "table", Table(child, doc)
+
+    def _docx_table_rows(self, table: Table) -> list[list[str]]:
+        rows = []
+        for row in table.rows:
+            rows.append([cell.text.strip() for cell in row.cells])
+        return rows
+
     def _parse_docx(self, path: Path) -> ParsedDocument:
         doc = Document(str(path))
-        paragraphs = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
-        full_text = "\n".join(paragraphs)
+        heading_re = re.compile(r"^(\d+(\.\d+)*|[一二三四五六七八九十]+)[\s、.．]")
 
+        text_parts: list[str] = []
         sections: list[DocumentSection] = []
+        tables: list[ParsedTable] = []
         current_heading = "正文"
         current_level = 1
         buffer: list[str] = []
+        last_heading = "正文"
+        table_no = 0
 
-        heading_re = re.compile(r"^(\d+(\.\d+)*|[一二三四五六七八九十]+)[\s、.．]")
-
-        for para in paragraphs:
-            if heading_re.match(para) and len(para) < 80:
-                if buffer:
-                    sections.append(
-                        DocumentSection(
-                            heading=current_heading,
-                            level=current_level,
-                            content="\n".join(buffer),
-                        )
+        def flush_buffer():
+            nonlocal buffer
+            if buffer:
+                sections.append(
+                    DocumentSection(
+                        heading=current_heading, level=current_level, content="\n".join(buffer)
                     )
-                    buffer = []
-                current_heading = para
-                current_level = para.count(".") + 1 if "." in para[:6] else 1
-            else:
-                buffer.append(para)
-
-        if buffer:
-            sections.append(
-                DocumentSection(
-                    heading=current_heading,
-                    level=current_level,
-                    content="\n".join(buffer),
                 )
-            )
+                buffer = []
+
+        for kind, block in self._iter_docx_blocks(doc):
+            if kind == "para":
+                para = block.text.strip()
+                if not para:
+                    continue
+                text_parts.append(para)
+                if heading_re.match(para) and len(para) < 80:
+                    flush_buffer()
+                    current_heading = para
+                    last_heading = para
+                    current_level = para.count(".") + 1 if "." in para[:6] else 1
+                else:
+                    buffer.append(para)
+            else:  # table
+                rows = self._docx_table_rows(block)
+                if not rows:
+                    continue
+                table_no += 1
+                ptable = ParsedTable(
+                    rows=rows, heading=last_heading or f"表格{table_no}", source="docx"
+                )
+                tables.append(ptable)
+                serialized = serialize_table(ptable)
+                text_parts.append(serialized)
+                sections.append(
+                    DocumentSection(
+                        heading=ptable.heading or f"表格{table_no}",
+                        level=current_level,
+                        content=serialized,
+                    )
+                )
+
+        flush_buffer()
 
         return ParsedDocument(
             title=path.stem,
-            full_text=full_text,
+            full_text="\n".join(text_parts),
             sections=sections,
+            tables=tables,
             file_type="docx",
         )
 
