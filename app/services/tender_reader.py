@@ -18,9 +18,12 @@ class TenderReader:
         self.rule_parser = RuleBasedTenderParser()
 
     def read(self, file_bytes: bytes, filename: str) -> dict:
+        # 解析一次，LLM 与规则两条路径都复用同一个 ParsedDocument；
+        # full_text 一并返回，供下游（领域识别等）复用，避免重复解析。
+        parsed = self.parser.parse_bytes(file_bytes, filename)
+
         if self.llm.is_available():
             try:
-                parsed = self.parser.parse_bytes(file_bytes, filename)
                 result = self.llm.parse_tender(parsed.full_text)
                 result["source_filename"] = filename
                 result["template_structure"] = result.get("template_structure", [])
@@ -29,11 +32,14 @@ class TenderReader:
                     raise ValueError("LLM 未提取到评分项，回退规则解析")
                 if not result.get("summary"):
                     result["summary"] = self._build_summary(result)
+                result["full_text"] = parsed.full_text
                 return result
             except Exception as exc:
                 logger.warning("LLM 读标失败，回退规则解析: %s", exc)
 
-        return self.rule_parser.parse_bytes(file_bytes, filename)
+        result = self.rule_parser.parse_document(parsed, filename)
+        result["full_text"] = parsed.full_text
+        return result
 
     def read_file(self, path: str) -> dict:
         with open(path, "rb") as f:

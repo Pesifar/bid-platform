@@ -102,10 +102,11 @@ class BidOrchestrator:
         task = self._get(task_id)
         file_bytes = self.fetcher.download(task.object_key)
         parse_result = self.reader.read(file_bytes, task.filename)
+        # full_text 仅用于领域识别等瞬时用途，不持久化（避免 parse_result JSON 膨胀）
+        full_text = parse_result.pop("full_text", "")
         task.parse_result = parse_result
         task.status = BidStatus.PARSED.value
         if auto_detect_domain:
-            full_text = DocumentParser().parse_bytes(file_bytes, task.filename).full_text
             req_text = "\n".join(
                 r.get("description", "") for r in parse_result.get("requirements", [])
             )
