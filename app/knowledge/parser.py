@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import shutil
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -65,12 +67,16 @@ class DocumentParser:
         raise ValueError(f"不支持的文件类型: {suffix}")
 
     def parse_bytes(self, data: bytes, filename: str) -> ParsedDocument:
-        tmp = Path("/tmp") / filename
-        tmp.write_bytes(data)
+        # 每次调用一个独立临时目录，避免同名文件并发互相覆盖；
+        # 只取 basename，防止 filename 含路径分隔符/`..` 写到目录之外。
+        safe_name = Path(filename).name or "upload"
+        tmpdir = tempfile.mkdtemp(prefix="bidparse_")
+        tmp = Path(tmpdir) / safe_name
         try:
+            tmp.write_bytes(data)
             return self.parse_file(tmp)
         finally:
-            tmp.unlink(missing_ok=True)
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
     def _iter_docx_blocks(self, doc):
         parent = doc.element.body
