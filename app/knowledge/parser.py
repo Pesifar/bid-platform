@@ -59,7 +59,9 @@ class DocumentParser:
         if suffix in (".docx", ".doc"):
             return self._parse_docx(path)
         if suffix == ".pdf":
-            return self._parse_pdf(path)
+            return self._finalize_pdf_with_ocr(self._parse_pdf(path), path)
+        if suffix in (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"):
+            return self._parse_image(path)
         raise ValueError(f"不支持的文件类型: {suffix}")
 
     def parse_bytes(self, data: bytes, filename: str) -> ParsedDocument:
@@ -203,3 +205,50 @@ class DocumentParser:
         doc._scanned_pages = scanned_pages  # type: ignore[attr-defined]
         doc._source_path = str(path)  # type: ignore[attr-defined]
         return doc
+
+    def _finalize_pdf_with_ocr(self, doc: ParsedDocument, path: Path) -> ParsedDocument:
+        scanned = getattr(doc, "_scanned_pages", [])
+        if not scanned:
+            return doc
+        from app.knowledge.ocr_client import OCRClient
+
+        result = OCRClient().parse(path.read_bytes(), path.name)
+        doc.ocr_used = result.available
+        doc.ocr_available = result.available
+        if not result.available:
+            return doc
+        if result.text:
+            doc.full_text = (doc.full_text + "\n" + result.text).strip()
+            doc.sections.append(
+                DocumentSection(heading="OCR识别内容", level=1, content=result.text)
+            )
+        for t in result.tables:
+            doc.tables.append(t)
+            serialized = serialize_table(t)
+            doc.full_text += "\n" + serialized
+            doc.sections.append(
+                DocumentSection(heading="表格(OCR)", level=1, content=serialized)
+            )
+        return doc
+
+    def _parse_image(self, path: Path) -> ParsedDocument:
+        from app.knowledge.ocr_client import OCRClient
+
+        result = OCRClient().parse(path.read_bytes(), path.name)
+        sections = []
+        if result.text:
+            sections.append(DocumentSection(heading="全文", level=1, content=result.text))
+        for t in result.tables:
+            sections.append(
+                DocumentSection(heading="表格(OCR)", level=1, content=serialize_table(t))
+            )
+        text = result.text + "\n" + "\n".join(serialize_table(t) for t in result.tables)
+        return ParsedDocument(
+            title=path.stem,
+            full_text=text.strip(),
+            sections=sections,
+            tables=list(result.tables),
+            file_type="image",
+            ocr_used=result.available,
+            ocr_available=result.available,
+        )
