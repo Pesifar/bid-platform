@@ -50,6 +50,8 @@ pnpm dev           # API :8000 + 前端 :5173
 pnpm start:infra
 ```
 
+> `pnpm start:infra` 会一并启动 `paddle-ocr`（PP-StructureV3）表格/扫描件识别服务（:8001）。未启动时主应用自动降级为纯文本解析（`ocr_available=false`）。
+
 | 命令 | 说明 |
 |------|------|
 | `pnpm setup` | 一键安装并构建 Docker 镜像 |

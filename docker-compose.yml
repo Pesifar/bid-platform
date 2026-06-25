@@ -19,6 +19,8 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
       AUTH_SECRET: ${AUTH_SECRET:-bid-platform-docker-secret}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:8000}
+      OCR_SERVICE_URL: ${OCR_SERVICE_URL:-http://paddle-ocr:8000}
+      OCR_ENABLED: ${OCR_ENABLED:-true}
     restart: unless-stopped
 
   postgres:
@@ -71,6 +73,16 @@ services:
       - "9001:9001"
     volumes:
       - minio_data:/data
+
+  paddle-ocr:
+    profiles: [infra]
+    build:
+      context: ./docker/paddle-ocr
+      dockerfile: Dockerfile
+    container_name: bid-paddle-ocr
+    ports:
+      - "8001:8000"
+    restart: unless-stopped
 
 volumes:
   pg_data:
