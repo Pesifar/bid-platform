@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { renderAsync } from "docx-preview";
+import { api } from "../api/client";
 
 interface WordPreviewModalProps {
-  url: string;
+  taskId: string;
+  file: string;
   title: string;
   onClose: () => void;
 }
 
-export function WordPreviewModal({ url, title, onClose }: WordPreviewModalProps) {
+export function WordPreviewModal({ taskId, file, title, onClose }: WordPreviewModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -22,9 +25,7 @@ export function WordPreviewModal({ url, title, onClose }: WordPreviewModalProps)
       setError("");
       el.innerHTML = "";
       try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`加载失败 (${res.status})`);
-        const blob = await res.blob();
+        const blob = await api.downloadBlob(taskId, file);
         if (cancelled) return;
         await renderAsync(blob, el, undefined, {
           className: "docx",
@@ -45,7 +46,7 @@ export function WordPreviewModal({ url, title, onClose }: WordPreviewModalProps)
     return () => {
       cancelled = true;
     };
-  }, [url]);
+  }, [taskId, file]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -67,9 +68,31 @@ export function WordPreviewModal({ url, title, onClose }: WordPreviewModalProps)
         <div className="modal-header">
           <h3>{title}</h3>
           <div className="modal-header-actions">
-            <a href={url} className="btn btn-secondary btn-sm" download>
-              下载
-            </a>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={downloading}
+              onClick={async () => {
+                setDownloading(true);
+                try {
+                  const blob = await api.downloadBlob(taskId, file);
+                  const objectUrl = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = objectUrl;
+                  a.download = `${title}.docx`;
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                  URL.revokeObjectURL(objectUrl);
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : "下载失败");
+                } finally {
+                  setDownloading(false);
+                }
+              }}
+            >
+              {downloading ? "下载中…" : "下载"}
+            </button>
             <button type="button" className="modal-close" onClick={onClose}>
               ✕
             </button>

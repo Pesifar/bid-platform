@@ -279,16 +279,27 @@ class BidOrchestrator:
         if not task.output_files:
             raise ValueError("投标文件尚未生成")
 
+        # 优先按 <data_dir>/outputs/<task_id>/<key>_draft.docx 重建路径。
+        # DB 里历史记录可能存了项目迁移前的绝对路径（如旧的 标书/bid-platform/…），
+        # 这类绝对路径会随项目移动而失效，因此不能直接信任。
+        outputs_dir = (Path(get_settings().data_dir) / "outputs" / task_id).resolve()
+        rebuilt = (outputs_dir / f"{file_key}_draft.docx").resolve()
+        if rebuilt.parent == outputs_dir and rebuilt.exists():
+            return rebuilt
+
+        # 回退到 DB 中记录的路径（兼容自定义输出目录等场景）
         if file_key == "merged":
-            path = task.output_files.get("merged")
-            if path:
-                return Path(path)
+            stored = task.output_files.get("merged")
+            if stored and Path(stored).exists():
+                return Path(stored)
 
         for mod in task.output_files.get("modules", []):
             if mod.get("module") == file_key or mod.get("path", "").endswith(
                 f"{file_key}_draft.docx"
             ):
-                return Path(mod["path"])
+                stored = mod.get("path", "")
+                if stored and Path(stored).exists():
+                    return Path(stored)
 
         raise FileNotFoundError(f"找不到输出文件: {file_key}")
 

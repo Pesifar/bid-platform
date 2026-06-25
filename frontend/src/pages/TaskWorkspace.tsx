@@ -80,7 +80,7 @@ export function TaskWorkspacePage() {
     include_images: true,
     use_tender_template: false,
   });
-  const [wordPreview, setWordPreview] = useState<{ url: string; title: string } | null>(null);
+  const [wordPreview, setWordPreview] = useState<{ file: string; title: string } | null>(null);
 
   const refreshTask = useCallback(async () => {
     if (!taskId) return;
@@ -230,7 +230,24 @@ export function TaskWorkspacePage() {
 
   const openPreview = (file: string, title: string) => {
     if (!taskId) return;
-    setWordPreview({ url: api.downloadUrl(taskId, file), title });
+    setWordPreview({ file, title });
+  };
+
+  const handleDownload = async (file: string, label: string) => {
+    if (!taskId) return;
+    try {
+      const blob = await api.downloadBlob(taskId, file);
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = `${label}.docx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "下载失败");
+    }
   };
 
   const currentStep = useMemo(
@@ -821,9 +838,13 @@ export function TaskWorkspacePage() {
                 >
                   在线预览
                 </button>
-                <a href={api.downloadUrl(taskId!, "merged")} className="btn btn-secondary" download>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => handleDownload("merged", "合并初稿")}
+                >
                   下载合并初稿
-                </a>
+                </button>
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -850,7 +871,8 @@ export function TaskWorkspacePage() {
 
       {wordPreview && (
         <WordPreviewModal
-          url={wordPreview.url}
+          taskId={taskId!}
+          file={wordPreview.file}
           title={wordPreview.title}
           onClose={() => setWordPreview(null)}
         />

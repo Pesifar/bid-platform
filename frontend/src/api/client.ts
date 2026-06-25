@@ -196,8 +196,27 @@ export const api = {
       }),
     }),
 
-  downloadUrl: (taskId: string, file = "merged") =>
-    `/api/bids/${taskId}/download?file=${file}`,
+  // 带鉴权拉取生成的 Word 文件。下载接口受 get_current_user 保护，
+  // 浏览器原生 <a download> / iframe 不会带 Authorization 头，故必须走 fetch。
+  downloadBlob: async (taskId: string, file = "merged"): Promise<Blob> => {
+    const headers = new Headers();
+    const token = getToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const res = await fetch(`${BASE}/api/bids/${taskId}/download?file=${file}`, {
+      headers,
+    });
+    if (res.status === 401) {
+      clearAuth();
+      if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+        window.location.href = "/login";
+      }
+      throw new Error("登录已过期，请重新登录");
+    }
+    if (!res.ok) {
+      throw new Error(`下载失败 (${res.status})`);
+    }
+    return res.blob();
+  },
 
   listImages: (params: { image_type?: string; domain?: string } = {}) => {
     const q = new URLSearchParams();
