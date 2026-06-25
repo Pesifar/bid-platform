@@ -6,7 +6,7 @@ import re
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.knowledge.parser import DocumentParser, ParsedDocument
+from app.knowledge.parser import DocumentParser, ParsedDocument, ParsedTable
 
 
 # 章节标题 → 评分大类
@@ -76,7 +76,10 @@ class RuleBasedTenderParser:
         # 3) 全文兜底：资格/要求类句子
         requirements.extend(self._extract_qualification_lines(text))
 
-        # 4) 去重合并
+        # 4) 表格精确提取（结构化优先）
+        requirements.extend(self._extract_from_tables(doc.tables))
+
+        # 5) 去重合并
         requirements = self._dedupe_requirements(requirements)
 
         max_score = sum(float(r["score"] or 0) for r in requirements) or 100.0
@@ -148,6 +151,49 @@ class RuleBasedTenderParser:
                 section = self._detect_line_section(title, "技术")
                 section = self._title_section(title, section)
                 items.append(self._make_req(title, seg, section, score))
+        return items
+
+    def _find_score_column(self, header: List[str]) -> Optional[int]:
+        # 价值列关键词按优先级匹配；'评分项'/'评分标准' 等是标题列，需排除，
+        # 否则含「评分」的标题列会被误判为分值列。
+        value_keys = ("分值", "分数", "得分", "评分")
+        exclude = ("评分项", "评分标准", "评分细则", "评分因素", "评分内容")
+        for key in value_keys:
+            for idx, cell in enumerate(header):
+                if any(x in cell for x in exclude):
+                    continue
+                if key in cell:
+                    return idx
+        return None
+
+    def _extract_from_tables(self, tables: List["ParsedTable"]) -> List[dict]:
+        items: List[dict] = []
+        for table in tables:
+            rows = table.rows
+            if len(rows) < 2:
+                continue
+            header = rows[0]
+            score_col = self._find_score_column(header)
+            for row in rows[1:]:
+                if not any(c.strip() for c in row):
+                    continue
+                title = row[0].strip()
+                if not title or len(title) < 2:
+                    continue
+                score = None
+                if score_col is not None and score_col < len(row):
+                    m = re.search(r"\d+(?:\.\d+)?", row[score_col])
+                    if m:
+                        score = float(m.group())
+                row_text = " ".join(row)
+                mandatory = any(k in row_text for k in ("否决", "废标", "必须", "★", "*"))
+                section = self._detect_line_section(title, "技术")
+                section = self._title_section(title, section)
+                items.append(
+                    self._make_req(
+                        title[:60], row_text, section, score, mandatory=mandatory
+                    )
+                )
         return items
 
     def _extract_qualification_lines(self, text: str) -> List[dict]:
@@ -228,7 +274,7 @@ class RuleBasedTenderParser:
             "title": title,
             "description": line,
             "score": score,
-            "is_mandatory": mandatory if score is None else False,
+            "is_mandatory": mandatory,
             "template_slot": None,
         }
 
